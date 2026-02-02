@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.database import search_icons, get_icon_by_id, init_db, is_db_indexed
+from app.database import search_icons, get_icon_by_id, init_db, is_db_indexed, get_icons_by_name
 
 app = FastAPI(
     title="Icon Service",
@@ -105,7 +105,69 @@ async def get_icon_metadata(icon_id: int):
     
     return icon
 
+    return icon
 
+
+@app.get("/iconbyname/{name}")
+async def get_icon_by_name(
+    name: str,
+    format: Optional[str] = Query(None, description="Filter by format: 'svg' or 'png'"),
+    style: Optional[str] = Query(None, description="Filter by style")
+):
+    """
+    Get icon file by name.
+    
+    If multiple icons match the name (different styles/formats),
+    it will try to return the best match based on detailed filtering or defaults.
+    """
+    icons = get_icons_by_name(name)
+    
+    if not icons:
+        raise HTTPException(status_code=404, detail="Icon not found")
+        
+    # Filter by format if specified
+    if format:
+        format_lower = format.lower()
+        if format_lower not in ("svg", "png"):
+            raise HTTPException(status_code=400, detail="Format must be 'svg' or 'png'")
+        icons = [i for i in icons if i["format"] == format_lower]
+        
+    if not icons:
+        raise HTTPException(status_code=404, detail=f"No icon found with name '{name}' and format '{format}'")
+
+    # Filter by style if specified
+    if style:
+        icons = [i for i in icons if i.get("style") == style]
+        
+    if not icons:
+        raise HTTPException(status_code=404, detail=f"No icon found with name '{name}' and style '{style}'")
+
+    # Selection logic:
+    # 1. Prefer SVG over PNG if format not specified (though usually mixed formats aren't common for same name/style in some sets, but good to be safe)
+    # 2. Prefer 'filled' style or None style if multiple styles exist and none specified
+    
+    # Sort for deterministic selection: preference for svg, then filled style, then others
+    def sort_key(icon):
+        score = 0
+        if icon["format"] == "svg":
+            score += 10
+        if icon.get("style") in ("filled", None, ""):
+            score += 5
+        return score
+
+    selected_icon = sorted(icons, key=sort_key, reverse=True)[0]
+    
+    storage_key = selected_icon["storage_key"]
+    if not os.path.isfile(storage_key):
+         raise HTTPException(status_code=404, detail="Icon file not found on disk")
+
+    media_type = "image/svg+xml" if selected_icon["format"] == "svg" else "image/png"
+    
+    return FileResponse(
+        storage_key,
+        media_type=media_type,
+        filename=f"{selected_icon['name']}.{selected_icon['format']}"
+    )
 @app.get("/stats")
 async def get_stats():
     """Get indexing statistics."""

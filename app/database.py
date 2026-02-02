@@ -231,3 +231,28 @@ def get_icon_by_id(icon_id: int) -> Optional[dict]:
     
     conn.close()
     return result
+
+
+def get_icons_by_name(name: str) -> list[dict]:
+    """Get all icons matching a specific name."""
+    conn = get_connection()
+    cursor = conn.cursor()
+    
+    cursor.execute("""
+        SELECT id, name, style, category, format, storage_key
+        FROM icon WHERE name = ?
+    """, (name,))
+    
+    results = []
+    for row in cursor.fetchall():
+        results.append({
+            "id": row["id"],
+            "name": row["name"],
+            "style": row["style"],
+            "category": row["category"],
+            "format": row["format"],
+            "storage_key": row["storage_key"]
+        })
+    
+    conn.close()
+    return results

@@ -35,6 +35,17 @@ GET /icon/{id}
 
 Returns the actual icon file (SVG or PNG).
 
+### Get Icon by Name
+
+```
+GET /iconbyname/{name}?format=svg&style=filled
+```
+
+Downloads an icon file directly by its name. Parameters:
+- `name` (required): Name of the icon (e.g., `home`, `work_outline`)
+- `format` (optional): `svg` or `png` (default: preference for svg)
+- `style` (optional): Filter by style (default: preference for filled)
+
 ### Other Endpoints
 
 - `GET /health` - Health check
