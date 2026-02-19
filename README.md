@@ -71,3 +71,17 @@ Icons and database are stored in `./data/`:
 ## License
 
 Icons are licensed under Apache-2.0 by Google.
+
+Examples of local usage:
+
+```bash
+curl "http://localhost:9060/iconbyname/emoji_events?format=svg&style=filled"
+curl -o balance.svg "http://localhost:9060/iconbyname/balance?format=svg"
+```
+
+Examples of Docker network usage:
+
+```bash
+curl "http://icon-service:9060/iconbyname/emoji_events?format=svg&style=filled"
+curl -o balance.svg "http://icon-service:9060/iconbyname/balance?format=svg"
+```
