@@ -108,17 +108,10 @@ async def get_icon_metadata(icon_id: int):
     return icon
 
 
-@app.get("/iconbyname/{name}")
-async def get_icon_by_name(
-    name: str,
-    format: Optional[str] = Query(None, description="Filter by format: 'svg' or 'png'"),
-    style: Optional[str] = Query(None, description="Filter by style")
-):
+def _find_icon_by_name(name: str, format: Optional[str] = None, style: Optional[str] = None):
     """
-    Get icon file by name.
-    
-    If multiple icons match the name (different styles/formats),
-    it will try to return the best match based on detailed filtering or defaults.
+    Helper function to find an icon by name with optional format and style filtering.
+    Returns the selected icon dict or raises HTTPException if not found.
     """
     icons = get_icons_by_name(name)
     
@@ -160,14 +153,40 @@ async def get_icon_by_name(
     storage_key = selected_icon["storage_key"]
     if not os.path.isfile(storage_key):
          raise HTTPException(status_code=404, detail="Icon file not found on disk")
+    
+    return selected_icon
 
+
+@app.head("/iconbyname/{name}")
+@app.get("/iconbyname/{name}")
+async def get_icon_by_name(
+    name: str,
+    format: Optional[str] = Query(None, description="Filter by format: 'svg' or 'png'"),
+    style: Optional[str] = Query(None, description="Filter by style")
+):
+    """
+    Get icon file by name (supports both GET and HEAD methods).
+    
+    If multiple icons match the name (different styles/formats),
+    it will try to return the best match based on detailed filtering or defaults.
+    
+    HEAD requests return only headers without the file body.
+    """
+    selected_icon = _find_icon_by_name(name, format, style)
+    
     media_type = "image/svg+xml" if selected_icon["format"] == "svg" else "image/png"
     
-    return FileResponse(
-        storage_key,
+    # For HEAD requests, return empty response with headers only
+    from fastapi import Request
+    from fastapi.responses import Response
+    
+    response = FileResponse(
+        selected_icon["storage_key"],
         media_type=media_type,
         filename=f"{selected_icon['name']}.{selected_icon['format']}"
     )
+    
+    return response
 @app.get("/stats")
 async def get_stats():
     """Get indexing statistics."""
