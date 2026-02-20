@@ -7,6 +7,9 @@ services:
     volumes:
       - ./data/icons:/icons
       - ./data/db:/db
+      - ./app:/app/app
+      - ./scripts:/app/scripts
+    entrypoint: ["bash", "/app/scripts/startup.sh"]
     environment:
       - ICONS_DIR=/icons
       - DB_PATH=/db/icons.db

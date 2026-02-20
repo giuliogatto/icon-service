@@ -1,9 +1,10 @@
 """Index downloaded icons into SQLite database."""
+import json
 import os
 import re
 from pathlib import Path
-from app.database import insert_icon, init_db, is_db_indexed
-from app.downloader import get_repo_dir
+from app.database import insert_icon, init_db, is_db_indexed, is_mdi_indexed
+from app.downloader import get_repo_dir, get_mdi_repo_dir
 
 
 def extract_tags_from_name(name: str) -> list[str]:
@@ -65,6 +66,64 @@ def index_svg_icons() -> int:
                     if result:
                         count += 1
     
+    return count
+
+
+def index_mdi_icons() -> int:
+    """Index MDI icons from svg directory."""
+    repo_dir = get_mdi_repo_dir()
+    svg_dir = os.path.join(repo_dir, "svg")
+    meta_file = os.path.join(repo_dir, "meta.json")
+    
+    if not os.path.isdir(svg_dir):
+        print(f"MDI SVG directory not found: {svg_dir}")
+        return 0
+    
+    # Load metadata for tags and categories
+    meta_data = []
+    if os.path.isfile(meta_file):
+        try:
+            with open(meta_file, "r") as f:
+                meta_data = json.load(f)
+        except json.JSONDecodeError:
+            print("Error decoding MDI meta.json")
+            
+    # Create a lookup map for metadata by icon name
+    meta_map = {item["name"]: item for item in meta_data}
+    
+    count = 0
+    
+    for filename in os.listdir(svg_dir):
+        if not filename.endswith(".svg"):
+            continue
+            
+        icon_name = filename[:-4]  # Remove .svg
+        icon_path = os.path.join(svg_dir, filename)
+        
+        # Get metadata
+        meta = meta_map.get(icon_name, {})
+        tags = meta.get("tags", [])
+        aliases = meta.get("aliases", [])
+        
+        # Combine tags and aliases
+        all_tags = tags + aliases
+        
+        # Add name parts as tags
+        all_tags.extend(extract_tags_from_name(icon_name))
+        
+        # Use "mdi" as style to differentiate
+        # For category, use "community" as default
+        result = insert_icon(
+            name=icon_name,
+            style="mdi",
+            category="community",
+            format="svg",
+            storage_key=icon_path,
+            tags=list(set(all_tags))
+        )
+        if result:
+            count += 1
+            
     return count
 
 
@@ -137,27 +196,45 @@ def index_png_icons() -> int:
 
 def index_all_icons() -> dict:
     """Index all icons from the repository."""
-    if is_db_indexed():
-        print("Database already indexed, skipping...")
-        return {"status": "already_indexed"}
-    
     print("Initializing database...")
     init_db()
     
-    print("Indexing SVG icons...")
-    svg_count = index_svg_icons()
-    print(f"Indexed {svg_count} SVG icons")
+    db_has_icons = is_db_indexed()
+    mdi_has_icons = is_mdi_indexed()
     
-    print("Indexing PNG icons...")
-    png_count = index_png_icons()
-    print(f"Indexed {png_count} PNG icons")
+    if db_has_icons and mdi_has_icons:
+        print("Database already fully indexed, skipping...")
+        return {"status": "already_indexed"}
     
-    total = svg_count + png_count
-    print(f"Total icons indexed: {total}")
+    svg_count = 0
+    png_count = 0
+    mdi_count = 0
+    
+    if not db_has_icons:
+        print("Indexing Google SVG icons...")
+        svg_count = index_svg_icons()
+        print(f"Indexed {svg_count} Google SVG icons")
+        
+        print("Indexing Google PNG icons...")
+        png_count = index_png_icons()
+        print(f"Indexed {png_count} Google PNG icons")
+    else:
+        print("Google icons already indexed.")
+
+    if not mdi_has_icons:
+        print("Indexing MDI icons...")
+        mdi_count = index_mdi_icons()
+        print(f"Indexed {mdi_count} MDI icons")
+    else:
+        print("MDI icons already indexed.")
+    
+    total = svg_count + png_count + mdi_count
+    print(f"Total new icons indexed: {total}")
     
     return {
         "status": "indexed",
         "svg_count": svg_count,
         "png_count": png_count,
+        "mdi_count": mdi_count,
         "total": total
     }

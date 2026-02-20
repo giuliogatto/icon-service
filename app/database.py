@@ -65,6 +65,19 @@ def is_db_indexed() -> bool:
         return False
 
 
+def is_mdi_indexed() -> bool:
+    """Check if MDI icons have been indexed."""
+    try:
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM icon WHERE style = 'mdi'")
+        count = cursor.fetchone()[0]
+        conn.close()
+        return count > 0
+    except sqlite3.OperationalError:
+        return False
+
+
 def insert_icon(
     name: str,
     style: Optional[str],
